@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Payloader")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+0ce7672358c88551af056521b3cb04f1cc1fe0ab")]
 [assembly: System.Reflection.AssemblyProductAttribute("Payloader")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Payloader")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

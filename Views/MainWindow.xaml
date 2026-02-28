@@ -3,9 +3,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:Payloader.ViewModels"
         xmlns:conv="clr-namespace:Payloader.Converters"
-        Title="Payloader"
-        Height="860" Width="1360"
-        MinHeight="650" MinWidth="950"
+        Title="Payloader — Pressure Test Tool"
+        Height="900" Width="1440"
+        MinHeight="650" MinWidth="1000"
         Background="{StaticResource BackgroundBrush}"
         WindowStartupLocation="CenterScreen"
         FontFamily="Segoe UI">
@@ -35,7 +35,7 @@
         ═══════════════════════════════════════════════ -->
         <Border Grid.Row="0" Background="{StaticResource SurfaceBrush}"
                 BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1"
-                Padding="20,12">
+                Padding="20,14">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -47,20 +47,44 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <ComboBox Grid.Column="0" Width="105"
+                <ComboBox Grid.Column="0" Width="110"
                           ItemsSource="{Binding HttpMethods}"
                           SelectedItem="{Binding Config.Method}"/>
 
-                <TextBox Grid.Column="2"
-                         Text="{Binding Config.Url, UpdateSourceTrigger=PropertyChanged}"
-                         FontSize="13.5" VerticalContentAlignment="Center"/>
+                <Grid Grid.Column="2">
+                    <TextBox Text="{Binding Config.Url, UpdateSourceTrigger=PropertyChanged}"
+                             FontSize="13.5" VerticalContentAlignment="Center"
+                             x:Name="UrlTextBox"/>
+                    <TextBlock Text="https://api.example.com/endpoint"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               FontSize="13.5" IsHitTestVisible="False"
+                               VerticalAlignment="Center" Margin="12,0,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Config.Url}" Value="">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Config.Url}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
 
-                <Button Grid.Column="4" Content="SEND" MinWidth="110"
+                <Button Grid.Column="4" Content="SEND" MinWidth="115"
                         Style="{StaticResource AccentButton}"
                         Command="{Binding SendRequestsCommand}"
-                        IsEnabled="{Binding IsNotRunning}"/>
+                        Visibility="{Binding IsNotRunning, Converter={StaticResource BoolToVis}}"/>
 
-                <Button Grid.Column="6" Content="STOP" MinWidth="70"
+                <Button Grid.Column="4" Content="SENDING..." MinWidth="115"
+                        Style="{StaticResource PrimaryButton}" IsEnabled="False"
+                        Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}"/>
+
+                <Button Grid.Column="6" Content="STOP" MinWidth="75"
                         Style="{StaticResource DangerButton}"
                         Command="{Binding CancelCommand}"
                         Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}"/>
@@ -72,7 +96,7 @@
         ═══════════════════════════════════════════════ -->
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="400" MinWidth="320" MaxWidth="520"/>
+                <ColumnDefinition Width="410" MinWidth="330" MaxWidth="540"/>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
@@ -86,48 +110,75 @@
                               HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="16,14,16,16">
 
-                        <!-- SCHEMA IMPORT -->
+                        <!-- ── SCHEMA IMPORT ── -->
                         <Border Style="{StaticResource CardBorder}">
                             <StackPanel>
                                 <TextBlock Text="Payload Schema" Style="{StaticResource HeaderText}"/>
-                                <TextBlock Text="Load a JSON schema or paste a sample payload"
+                                <TextBlock Text="Load a JSON schema file or paste a sample JSON body"
                                            Style="{StaticResource SubHeaderText}" Margin="0,0,0,14"/>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                                <WrapPanel Margin="0,0,0,2">
                                     <Button Content="Load File" Style="{StaticResource PrimaryButton}"
-                                            Command="{Binding LoadSchemaCommand}" Margin="0,0,8,0"/>
-                                    <Button Content="Paste" Style="{StaticResource GhostButton}"
-                                            Command="{Binding PastePayloadCommand}" Margin="0,0,8,0"/>
-                                    <Button Content="Raw JSON" Style="{StaticResource GhostButton}"
-                                            Command="{Binding ToggleRawModeCommand}"/>
-                                </StackPanel>
+                                            Command="{Binding LoadSchemaCommand}" Margin="0,0,8,6"/>
+                                    <Button Content="Paste from Clipboard" Style="{StaticResource GhostButton}"
+                                            Command="{Binding PastePayloadCommand}" Margin="0,0,8,6"/>
+                                    <Button Style="{StaticResource GhostButton}"
+                                            Command="{Binding ToggleRawModeCommand}" Margin="0,0,0,6">
+                                        <Button.Content>
+                                            <TextBlock>
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="Edit Raw JSON"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsRawMode}" Value="True">
+                                                                <Setter Property="Text" Value="Close Raw Editor"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Button.Content>
+                                    </Button>
+                                </WrapPanel>
 
                                 <!-- Raw JSON Editor -->
                                 <StackPanel Visibility="{Binding IsRawMode, Converter={StaticResource BoolToVis}}"
-                                            Margin="0,12,0,0">
+                                            Margin="0,10,0,0">
+                                    <TextBlock Text="Enter or edit your JSON payload below:"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               FontSize="11" Margin="0,0,0,6"/>
                                     <TextBox Text="{Binding RawPayloadText, UpdateSourceTrigger=PropertyChanged}"
                                              AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap"
-                                             VerticalScrollBarVisibility="Auto" Height="180"
+                                             VerticalScrollBarVisibility="Auto" Height="200"
                                              FontFamily="Cascadia Code,Consolas,Courier New" FontSize="12"
                                              Background="{StaticResource InputBrush}"/>
-                                    <Button Content="Parse JSON" Style="{StaticResource PrimaryButton}"
+                                    <Button Content="Parse JSON into Fields" Style="{StaticResource PrimaryButton}"
                                             Command="{Binding ParsePayloadCommand}" Margin="0,10,0,0"
                                             HorizontalAlignment="Left"/>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
 
-                        <!-- FIELD EDITOR -->
+                        <!-- ── FIELD EDITOR ── -->
                         <Border Style="{StaticResource CardBorder}">
                             <StackPanel>
                                 <Grid Margin="0,0,0,10">
                                     <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Payload Fields" Style="{StaticResource HeaderText}" Grid.Column="0"/>
-                                    <Button Content="+ Add" Style="{StaticResource GhostButton}"
-                                            Command="{Binding AddFieldCommand}" Grid.Column="1"
+                                    <TextBlock Text="Payload Fields" Style="{StaticResource HeaderText}" Grid.Column="0"
+                                               VerticalAlignment="Center" Margin="0"/>
+                                    <!-- Field count badge -->
+                                    <Border Grid.Column="1" Background="{StaticResource PrimaryBrush}" CornerRadius="9"
+                                            Padding="7,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Fields.Count}" Foreground="White"
+                                                   FontSize="10" FontWeight="Bold"/>
+                                    </Border>
+                                    <Button Content="+ Add Field" Style="{StaticResource GhostButton}"
+                                            Command="{Binding AddFieldCommand}" Grid.Column="3"
                                             Padding="10,5" FontSize="11"/>
                                 </Grid>
 
@@ -180,13 +231,26 @@
                                                             Command="{Binding DataContext.RemoveFieldCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                             CommandParameter="{Binding}"/>
 
-                                                    <!-- Description -->
+                                                    <!-- Description (only if not empty) -->
                                                     <TextBlock Grid.Column="0" Grid.ColumnSpan="3" Grid.Row="1"
                                                                Text="{Binding Description}"
                                                                Foreground="{StaticResource TextMutedBrush}"
                                                                FontSize="10" Margin="0,4,0,0"
-                                                               Visibility="{Binding Description, Converter={StaticResource NullToVis}}"
-                                                               TextTrimming="CharacterEllipsis"/>
+                                                               TextTrimming="CharacterEllipsis">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Description}" Value="">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding Description}" Value="{x:Null}">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
                                                 </Grid>
                                             </Border>
                                         </DataTemplate>
@@ -194,11 +258,21 @@
                                 </ItemsControl>
 
                                 <!-- Empty state -->
-                                <TextBlock Foreground="{StaticResource TextMutedBrush}" FontSize="12"
-                                           TextWrapping="Wrap" Margin="0,4,0,0" FontStyle="Italic"
-                                           Text="No fields yet — load a schema or paste JSON above.">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
+                                <Border Background="{StaticResource InputBrush}" CornerRadius="7"
+                                        Padding="16,20" Margin="0,4,0,0"
+                                        BorderBrush="{StaticResource BorderBrush}"
+                                        BorderThickness="1">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="No payload fields loaded"
+                                                   Foreground="{StaticResource TextSecondaryBrush}" FontSize="12.5"
+                                                   FontWeight="Medium" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Use Load File or Paste to import a JSON schema or sample body"
+                                                   Foreground="{StaticResource TextMutedBrush}" FontSize="11"
+                                                   HorizontalAlignment="Center" Margin="0,4,0,0" TextWrapping="Wrap"
+                                                   TextAlignment="Center"/>
+                                    </StackPanel>
+                                    <Border.Style>
+                                        <Style TargetType="Border">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding Fields.Count}" Value="0">
@@ -206,12 +280,12 @@
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
+                                    </Border.Style>
+                                </Border>
                             </StackPanel>
                         </Border>
 
-                        <!-- HEADERS -->
+                        <!-- ── HEADERS ── -->
                         <Border Style="{StaticResource CardBorder}">
                             <StackPanel>
                                 <Grid Margin="0,0,0,10">
@@ -220,9 +294,23 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="Headers" Style="{StaticResource HeaderText}" Grid.Column="0"/>
-                                    <Button Content="+ Add" Style="{StaticResource GhostButton}"
+                                    <Button Content="+ Add Header" Style="{StaticResource GhostButton}"
                                             Command="{Binding AddHeaderCommand}" Grid.Column="1"
                                             Padding="10,5" FontSize="11"/>
+                                </Grid>
+
+                                <!-- Column labels -->
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="" Width="24"/>
+                                    <TextBlock Grid.Column="1" Text="KEY" Style="{StaticResource LabelText}" FontSize="9.5" Margin="2,0,0,0"/>
+                                    <TextBlock Grid.Column="3" Text="VALUE" Style="{StaticResource LabelText}" FontSize="9.5" Margin="2,0,0,0"/>
                                 </Grid>
 
                                 <ItemsControl ItemsSource="{Binding Config.Headers}">
@@ -255,7 +343,7 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- PRESSURE TEST SETTINGS -->
+                        <!-- ── PRESSURE TEST SETTINGS ── -->
                         <Border Style="{StaticResource CardBorder}">
                             <StackPanel>
                                 <TextBlock Text="Pressure Test Settings" Style="{StaticResource HeaderText}" Margin="0,0,0,12"/>
@@ -269,10 +357,10 @@
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="10"/>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="10"/>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
@@ -318,12 +406,14 @@
                           HorizontalAlignment="Center" VerticalAlignment="Stretch"/>
 
             <!-- ────────────────────────────────────────────
-                 RIGHT PANEL — Results
+                 RIGHT PANEL — Results + Log
             ──────────────────────────────────────────── -->
-            <Grid Grid.Column="2" Margin="0">
+            <Grid Grid.Column="2">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="180" MinHeight="80"/>
                 </Grid.RowDefinitions>
 
                 <!-- Progress bar -->
@@ -332,7 +422,7 @@
                              Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}"/>
 
                 <!-- Tabs -->
-                <TabControl Grid.Row="1" SelectedIndex="{Binding SelectedTabIndex}" Margin="14,8,14,14">
+                <TabControl Grid.Row="1" SelectedIndex="{Binding SelectedTabIndex}" Margin="14,8,14,4">
 
                     <!-- RESULTS TAB -->
                     <TabItem>
@@ -347,30 +437,56 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="*"/>
                                 <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="200" MinHeight="100"/>
+                                <RowDefinition Height="180" MinHeight="80"/>
                             </Grid.RowDefinitions>
 
-                            <DataGrid Grid.Row="0"
-                                      ItemsSource="{Binding Results}"
-                                      SelectedItem="{Binding SelectedResult}"
-                                      AutoGenerateColumns="False" IsReadOnly="True"
-                                      SelectionMode="Single" CanUserResizeRows="False">
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="#" Binding="{Binding RequestNumber}" Width="50"/>
-                                    <DataGridTemplateColumn Header="STATUS" Width="130">
-                                        <DataGridTemplateColumn.CellTemplate>
-                                            <DataTemplate>
-                                                <TextBlock Text="{Binding StatusDisplay}"
-                                                           Foreground="{Binding IsSuccess, Converter={StaticResource SuccessToColor}}"
-                                                           FontWeight="Medium" FontSize="12"/>
-                                            </DataTemplate>
-                                        </DataGridTemplateColumn.CellTemplate>
-                                    </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="TIME" Binding="{Binding ElapsedDisplay}" Width="100"/>
-                                    <DataGridTextColumn Header="SIZE" Binding="{Binding SizeDisplay}" Width="80"/>
-                                    <DataGridTextColumn Header="TIMESTAMP" Binding="{Binding TimestampDisplay}" Width="120"/>
-                                </DataGrid.Columns>
-                            </DataGrid>
+                            <!-- Results grid or empty state -->
+                            <Grid Grid.Row="0">
+                                <DataGrid ItemsSource="{Binding Results}"
+                                          SelectedItem="{Binding SelectedResult}"
+                                          AutoGenerateColumns="False" IsReadOnly="True"
+                                          SelectionMode="Single" CanUserResizeRows="False">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="#" Binding="{Binding RequestNumber}" Width="50"/>
+                                        <DataGridTemplateColumn Header="STATUS" Width="160">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding StatusDisplay}"
+                                                               Foreground="{Binding IsSuccess, Converter={StaticResource SuccessToColor}}"
+                                                               FontWeight="Medium" FontSize="12"/>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                        <DataGridTextColumn Header="TIME" Binding="{Binding ElapsedDisplay}" Width="100"/>
+                                        <DataGridTextColumn Header="SIZE" Binding="{Binding SizeDisplay}" Width="90"/>
+                                        <DataGridTextColumn Header="TIMESTAMP" Binding="{Binding TimestampDisplay}" Width="120"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+
+                                <!-- Empty state overlay -->
+                                <Border Background="{StaticResource CardBrush}" CornerRadius="8"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        Padding="30,20">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="No results yet" FontSize="15" FontWeight="Medium"
+                                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                                   HorizontalAlignment="Center" Margin="0,0,0,4"/>
+                                        <TextBlock Text="Configure your request and press SEND"
+                                                   Foreground="{StaticResource TextMutedBrush}" FontSize="11.5"
+                                                   HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Results.Count}" Value="0">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                </Border>
+                            </Grid>
 
                             <GridSplitter Grid.Row="1" Height="1" Background="{StaticResource BorderBrush}"
                                           HorizontalAlignment="Stretch" Margin="0,6"/>
@@ -392,6 +508,11 @@
                                              VerticalScrollBarVisibility="Auto"
                                              FontFamily="Cascadia Code,Consolas,Courier New" FontSize="11.5"
                                              Background="Transparent" BorderThickness="0" Padding="0"/>
+                                    <!-- Hint when no selection -->
+                                    <TextBlock Grid.Row="1" Text="Click a result row above to view its response body"
+                                               Foreground="{StaticResource TextMutedBrush}" FontSize="11"
+                                               VerticalAlignment="Center" HorizontalAlignment="Center"
+                                               Visibility="{Binding SelectedResult, Converter={StaticResource NullToVis}, ConverterParameter=Invert}"/>
                                 </Grid>
                             </Border>
                         </Grid>
@@ -514,16 +635,17 @@
                                     </Border>
 
                                     <Button Content="Export Results" Style="{StaticResource PrimaryButton}"
-                                            Command="{Binding ExportResultsCommand}" HorizontalAlignment="Left"/>
+                                            Command="{Binding ExportResultsCommand}" HorizontalAlignment="Left"
+                                            Margin="0,6,0,0"/>
                                 </StackPanel>
 
                                 <!-- Empty state -->
                                 <StackPanel HorizontalAlignment="Center" Margin="0,80,0,0"
                                             Visibility="{Binding Summary, Converter={StaticResource NullToVis}, ConverterParameter=Invert}">
-                                    <TextBlock Text="No results yet" FontSize="16" FontWeight="Medium"
+                                    <TextBlock Text="No test results yet" FontSize="16" FontWeight="Medium"
                                                Foreground="{StaticResource TextSecondaryBrush}"
                                                HorizontalAlignment="Center" Margin="0,0,0,6"/>
-                                    <TextBlock Text="Configure your payload and press SEND to start a pressure test"
+                                    <TextBlock Text="Run a pressure test to see summary statistics here"
                                                Foreground="{StaticResource TextMutedBrush}" FontSize="12"
                                                HorizontalAlignment="Center"/>
                                 </StackPanel>
@@ -531,6 +653,43 @@
                         </ScrollViewer>
                     </TabItem>
                 </TabControl>
+
+                <!-- ── ACTIVITY LOG ── -->
+                <GridSplitter Grid.Row="2" Height="1" Background="{StaticResource BorderBrush}"
+                              HorizontalAlignment="Stretch" ResizeDirection="Rows"/>
+
+                <Border Grid.Row="3" Background="{StaticResource SurfaceBrush}"
+                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="14,8,14,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Activity Log" Grid.Column="0"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <Button Content="Clear Log" Style="{StaticResource GhostButton}" Grid.Column="1"
+                                    Command="{Binding ClearLogCommand}" Padding="8,3" FontSize="10"/>
+                        </Grid>
+
+                        <TextBox Grid.Row="1" Text="{Binding LogText, Mode=OneWay}"
+                                 IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                                 FontFamily="Cascadia Code,Consolas,Courier New" FontSize="11"
+                                 Background="Transparent" BorderThickness="0"
+                                 Foreground="{StaticResource TextMutedBrush}"
+                                 Margin="14,4,14,8"
+                                 VerticalAlignment="Stretch"
+                                 x:Name="LogTextBox"
+                                 TextChanged="LogTextBox_TextChanged"/>
+                    </Grid>
+                </Border>
             </Grid>
         </Grid>
 
@@ -547,11 +706,11 @@
                 </Grid.ColumnDefinitions>
 
                 <TextBlock Grid.Column="0" Text="{Binding StatusText}"
-                           Foreground="{StaticResource TextMutedBrush}" FontSize="11.5"
-                           VerticalAlignment="Center"/>
+                           Foreground="{StaticResource TextSecondaryBrush}" FontSize="11.5"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
-                    <Button Content="Clear" Style="{StaticResource GhostButton}"
+                    <Button Content="Clear Results" Style="{StaticResource GhostButton}"
                             Command="{Binding ClearResultsCommand}" Margin="0,0,8,0"
                             Padding="10,5" FontSize="11"/>
                     <Button Content="Export" Style="{StaticResource GhostButton}"

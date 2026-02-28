@@ -1,6 +1,5 @@
 using Newtonsoft.Json;
 using Payloader.Models;
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Net.Http;
 using System.Text;
@@ -9,40 +8,40 @@ namespace Payloader.Services
 {
     public class PayloadSender
     {
-        private readonly HttpClient _httpClient;
         private CancellationTokenSource? _cts;
 
         public event Action<TestResult>? OnRequestCompleted;
         public event Action<int, int>? OnProgressChanged;
         public event Action<TestSummary>? OnTestCompleted;
 
-        public PayloadSender()
-        {
-            _httpClient = new HttpClient();
-        }
-
         public void Cancel()
         {
             _cts?.Cancel();
         }
 
-        public async Task SendRequestsAsync(RequestConfig config, ObservableCollection<PayloadField> fields)
+        /// <summary>
+        /// Send multiple requests with the given config and pre-built JSON payload string.
+        /// Each call creates a fresh HttpClient to avoid timeout reuse issues.
+        /// </summary>
+        public async Task SendRequestsAsync(RequestConfig config, string jsonPayload)
         {
             _cts = new CancellationTokenSource();
             var token = _cts.Token;
 
-            _httpClient.Timeout = TimeSpan.FromSeconds(config.TimeoutSeconds);
+            // Create a fresh HttpClient per test run to avoid stale timeout/handler issues
+            using var httpClient = new HttpClient
+            {
+                Timeout = TimeSpan.FromSeconds(config.TimeoutSeconds)
+            };
 
             var results = new List<TestResult>();
             var overallStopwatch = Stopwatch.StartNew();
-
-            var payloadJson = SchemaParser.BuildPayload(fields);
-            var jsonString = payloadJson.ToString(Formatting.None);
 
             // Set up semaphore for concurrency control
             using var semaphore = new SemaphoreSlim(config.ConcurrentRequests);
 
             var tasks = new List<Task>();
+            int completedCount = 0;
 
             for (int i = 0; i < config.NumberOfRequests; i++)
             {
@@ -69,10 +68,12 @@ namespace Payloader.Services
                 {
                     try
                     {
-                        var result = await SendSingleRequestAsync(config, jsonString, requestNumber, token);
+                        var result = await SendSingleRequestAsync(httpClient, config, jsonPayload, requestNumber, token);
                         lock (results) { results.Add(result); }
                         OnRequestCompleted?.Invoke(result);
-                        OnProgressChanged?.Invoke(requestNumber, config.NumberOfRequests);
+
+                        var completed = Interlocked.Increment(ref completedCount);
+                        OnProgressChanged?.Invoke(completed, config.NumberOfRequests);
                     }
                     finally
                     {
@@ -98,8 +99,8 @@ namespace Payloader.Services
             OnTestCompleted?.Invoke(summary);
         }
 
-        private async Task<TestResult> SendSingleRequestAsync(RequestConfig config, string jsonPayload,
-            int requestNumber, CancellationToken token)
+        private async Task<TestResult> SendSingleRequestAsync(HttpClient httpClient, RequestConfig config,
+            string jsonPayload, int requestNumber, CancellationToken token)
         {
             var result = new TestResult
             {
@@ -125,14 +126,14 @@ namespace Payloader.Services
                     }
                 };
 
-                // Add headers
-                foreach (var header in config.Headers.Where(h => h.IsEnabled && !string.IsNullOrEmpty(h.Key)))
+                // Add custom headers
+                foreach (var header in config.Headers.Where(h => h.IsEnabled && !string.IsNullOrWhiteSpace(h.Key)))
                 {
-                    request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                    request.Headers.TryAddWithoutValidation(header.Key, header.Value ?? "");
                 }
 
-                // Add body (not for GET/DELETE typically, but allow it)
-                if (config.Method != Models.HttpMethod.GET)
+                // Add body for non-GET methods (or when payload exists)
+                if (config.Method != Models.HttpMethod.GET && !string.IsNullOrEmpty(jsonPayload))
                 {
                     request.Content = config.ContentType switch
                     {
@@ -144,11 +145,22 @@ namespace Payloader.Services
                     };
                 }
 
-                var response = await _httpClient.SendAsync(request, token);
+                var response = await httpClient.SendAsync(request, token);
 
                 sw.Stop();
 
                 var body = await response.Content.ReadAsStringAsync(token);
+
+                // Try to pretty-print JSON responses
+                try
+                {
+                    if (response.Content.Headers.ContentType?.MediaType?.Contains("json") == true)
+                    {
+                        var parsed = Newtonsoft.Json.Linq.JToken.Parse(body);
+                        body = parsed.ToString(Formatting.Indented);
+                    }
+                }
+                catch { /* keep raw body */ }
 
                 result.StatusCode = (int)response.StatusCode;
                 result.StatusDescription = response.ReasonPhrase ?? string.Empty;
@@ -162,21 +174,30 @@ namespace Payloader.Services
                 sw.Stop();
                 result.ElapsedMs = sw.Elapsed.TotalMilliseconds;
                 result.IsSuccess = false;
-                result.ErrorMessage = "Request cancelled";
+                result.ErrorMessage = "Cancelled by user";
             }
             catch (TaskCanceledException)
             {
                 sw.Stop();
                 result.ElapsedMs = sw.Elapsed.TotalMilliseconds;
                 result.IsSuccess = false;
-                result.ErrorMessage = "Request timed out";
+                result.ErrorMessage = $"Timed out after {config.TimeoutSeconds}s";
+            }
+            catch (HttpRequestException ex)
+            {
+                sw.Stop();
+                result.ElapsedMs = sw.Elapsed.TotalMilliseconds;
+                result.IsSuccess = false;
+                result.ErrorMessage = $"HTTP Error: {ex.Message}";
+                if (ex.InnerException != null)
+                    result.ErrorMessage += $" ({ex.InnerException.Message})";
             }
             catch (Exception ex)
             {
                 sw.Stop();
                 result.ElapsedMs = sw.Elapsed.TotalMilliseconds;
                 result.IsSuccess = false;
-                result.ErrorMessage = ex.Message;
+                result.ErrorMessage = $"{ex.GetType().Name}: {ex.Message}";
             }
 
             return result;
@@ -187,16 +208,26 @@ namespace Payloader.Services
             try
             {
                 var dict = JsonConvert.DeserializeObject<Dictionary<string, string>>(jsonPayload);
-                if (dict != null)
+                if (dict != null && dict.Count > 0)
                     return new FormUrlEncodedContent(dict);
             }
             catch { }
 
+            // If JSON can't be flattened to key-value pairs, return empty form
             return new FormUrlEncodedContent(new Dictionary<string, string>());
         }
 
         private static TestSummary BuildSummary(List<TestResult> results, double totalElapsedMs)
         {
+            if (results.Count == 0)
+            {
+                return new TestSummary
+                {
+                    TotalRequests = 0,
+                    TotalElapsedMs = totalElapsedMs
+                };
+            }
+
             var successResults = results.Where(r => r.IsSuccess).ToList();
             var responseTimes = results.Select(r => r.ElapsedMs).ToList();
 
@@ -205,9 +236,9 @@ namespace Payloader.Services
                 TotalRequests = results.Count,
                 SuccessCount = successResults.Count,
                 FailureCount = results.Count - successResults.Count,
-                AverageResponseMs = responseTimes.Count > 0 ? responseTimes.Average() : 0,
-                MinResponseMs = responseTimes.Count > 0 ? responseTimes.Min() : 0,
-                MaxResponseMs = responseTimes.Count > 0 ? responseTimes.Max() : 0,
+                AverageResponseMs = responseTimes.Average(),
+                MinResponseMs = responseTimes.Min(),
+                MaxResponseMs = responseTimes.Max(),
                 TotalElapsedMs = totalElapsedMs,
                 RequestsPerSecond = totalElapsedMs > 0 ? results.Count / (totalElapsedMs / 1000.0) : 0
             };

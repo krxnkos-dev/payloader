@@ -27,3 +27,4 @@ C:\Users\User\payloader\obj\Debug\net8.0-windows\refint\Payloader.dll
 C:\Users\User\payloader\obj\Debug\net8.0-windows\Payloader.pdb
 C:\Users\User\payloader\obj\Debug\net8.0-windows\Payloader.genruntimeconfig.cache
 C:\Users\User\payloader\obj\Debug\net8.0-windows\ref\Payloader.dll
+C:\Users\User\payloader\obj\Debug\net8.0-windows\Payloader.sourcelink.json

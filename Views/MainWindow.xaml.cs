@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 
 namespace Payloader.Views
 {
@@ -7,6 +8,17 @@ namespace Payloader.Views
         public MainWindow()
         {
             InitializeComponent();
+        }
+
+        /// <summary>
+        /// Auto-scroll the activity log to the bottom when new text is added.
+        /// </summary>
+        private void LogTextBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (sender is TextBox textBox)
+            {
+                textBox.ScrollToEnd();
+            }
         }
     }
 }
